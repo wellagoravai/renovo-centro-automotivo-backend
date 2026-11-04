@@ -1,8 +1,9 @@
+import os
 import json
 import urllib.request
 
 # Login
-data = json.dumps({'Username':'admin','Password':'Renovo@123'}).encode('utf-8')
+data = json.dumps({'Username':'admin','Password':os.environ['RENOVO_TEST_PASSWORD']}).encode('utf-8')
 req = urllib.request.Request('http://localhost:5235/api/Auth/login', data=data, headers={'Content-Type':'application/json'})
 res = urllib.request.urlopen(req)
 login = json.load(res)

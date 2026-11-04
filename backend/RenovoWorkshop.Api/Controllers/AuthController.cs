@@ -17,6 +17,7 @@ public class AuthController : ControllerBase
     // fica bloqueada por LockoutDuration — isso é por conta (independe de IP), e existe
     // junto com o rate limiter por IP em Program.cs (que trava a velocidade das tentativas
     // de qualquer origem); um cobre o outro contra força bruta lenta e distribuída.
+    internal const int MinPasswordLength = 8;
     private const int MaxFailedAttempts = 5;
     private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
 
@@ -93,6 +94,9 @@ public class AuthController : ControllerBase
         if (!UserRoles.All.Contains(request.Role))
             return BadRequest(new { message = "Papel (role) inválido." });
 
+        if (request.Password.Length < MinPasswordLength)
+            return BadRequest(new { message = $"A senha deve ter pelo menos {MinPasswordLength} caracteres." });
+
         if (await _context.Users.AnyAsync(u => u.UserName == request.Username))
             return Conflict(new { message = "Usuário já existe." });
 
@@ -153,8 +157,8 @@ public class AuthController : ControllerBase
         if (request.NewPassword != request.ConfirmPassword)
             return BadRequest(new { message = "A nova senha e a confirmação não coincidem." });
 
-        if (request.NewPassword.Length < 6)
-            return BadRequest(new { message = "A nova senha deve ter pelo menos 6 caracteres." });
+        if (request.NewPassword.Length < MinPasswordLength)
+            return BadRequest(new { message = $"A nova senha deve ter pelo menos {MinPasswordLength} caracteres." });
 
         // Update password
         user.PasswordHash = _authService.HashPassword(request.NewPassword);

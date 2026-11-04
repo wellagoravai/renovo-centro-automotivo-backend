@@ -65,6 +65,9 @@ public class UsersController : ControllerBase
     [Authorize(Policy = "CanManageUsers")]
     public async Task<IActionResult> Create([FromBody] CreateUserDto createUserDto)
     {
+        if (createUserDto.Password.Length < AuthController.MinPasswordLength)
+            return BadRequest(new { message = $"A senha deve ter pelo menos {AuthController.MinPasswordLength} caracteres." });
+
         if (await _context.Users.AnyAsync(u => u.UserName == createUserDto.UserName))
             return Conflict(new { message = "Nome de usuário já existe." });
 
@@ -92,6 +95,9 @@ public class UsersController : ControllerBase
     [Authorize(Policy = "CanManageUsers")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateUserDto updateUserDto)
     {
+        if (!string.IsNullOrWhiteSpace(updateUserDto.Password) && updateUserDto.Password.Length < AuthController.MinPasswordLength)
+            return BadRequest(new { message = $"A senha deve ter pelo menos {AuthController.MinPasswordLength} caracteres." });
+
         var user = await _context.Users.FindAsync(id);
         if (user is null) return NotFound();
 

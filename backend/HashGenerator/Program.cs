@@ -3,15 +3,15 @@ using System;
 
 class Program
 {
-    static void Main()
+    static int Main(string[] args)
     {
-        string password = "admin123";
-        string hash = BCrypt.Net.BCrypt.HashPassword(password);
-        Console.WriteLine($"Password: {password}");
-        Console.WriteLine($"Hash: {hash}");
+        if (args.Length != 1)
+        {
+            Console.Error.WriteLine("Uso: dotnet run -- <senha>");
+            return 1;
+        }
 
-        // Verify
-        bool isValid = BCrypt.Net.BCrypt.Verify(password, hash);
-        Console.WriteLine($"Verification: {isValid}");
+        Console.WriteLine($"Hash: {BCrypt.Net.BCrypt.HashPassword(args[0])}");
+        return 0;
     }
 }

@@ -10,3 +10,12 @@ obj/
 *.db
 *.db-shm
 *.db-wal
+
+# Backups de banco (dados pessoais) nunca entram no Git
+*.bak
+*.bak-*
+*.db.*
+backups/
+
+# Saida de build do frontend antigo
+build/

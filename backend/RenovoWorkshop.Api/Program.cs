@@ -80,9 +80,10 @@ builder.Services.AddCors(options =>
 {
     var defaultProductionOrigins = new[]
     {
-        "https://renovocentroautomotivo.com.br",
-        "https://www.renovocentroautomotivo.com.br",
-        "https://renovo-centro-automotivo-website.vercel.app"
+        "https://renovoautoeguincho.com.br",
+        "https://www.renovoautoeguincho.com.br",
+        "https://renovo-centro-automotivo-website.vercel.app",
+        "https://renovo-workshop-mobile.vercel.app"
     };
 
     var configuredOrigins = (builder.Configuration["Cors:AllowedOrigins"] ?? string.Empty)
@@ -110,9 +111,7 @@ builder.Services.AddCors(options =>
     options.AddPolicy("AllowProduction", policy =>
     {
         policy.SetIsOriginAllowed(origin =>
-                  allowedProductionOrigins.Any(allowed => string.Equals(origin, allowed, StringComparison.OrdinalIgnoreCase))
-                  || origin.EndsWith(".vercel.app", StringComparison.OrdinalIgnoreCase)
-                  || origin.EndsWith(".netlify.app", StringComparison.OrdinalIgnoreCase))
+                  allowedProductionOrigins.Any(allowed => string.Equals(origin, allowed, StringComparison.OrdinalIgnoreCase)))
               .AllowAnyHeader()
               .AllowAnyMethod()
               .AllowCredentials();
@@ -283,8 +282,9 @@ using (var scope = app.Services.CreateScope())
     else
         context.Database.EnsureCreated();
 
-    // Seed test data if database is empty
-    if (!context.Users.Any())
+    // Seed test data if database is empty. Nunca em produção: esses usuários têm
+    // senhas conhecidas, e um banco de produção vazio não pode nascer com elas.
+    if (!app.Environment.IsProduction() && !context.Users.Any())
     {
         SeedTestData(context);
     }

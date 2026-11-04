@@ -25,6 +25,10 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
         // Evita que o backend/.env real do desenvolvedor (com segredos de verdade)
         // seja carregado no processo de teste e conflite com a config isolada abaixo.
         Environment.SetEnvironmentVariable("RENOVO_SKIP_DOTENV", "1");
+
+        // Program.cs valida Jwt:Key durante o build do host, antes de o
+        // ConfigureAppConfiguration abaixo ser aplicado, e o appsettings não traz mais chave.
+        Environment.SetEnvironmentVariable("Jwt__Key", TestJwtKey);
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)

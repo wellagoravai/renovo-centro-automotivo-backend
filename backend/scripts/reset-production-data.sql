@@ -6,7 +6,7 @@
 --      ordens de compra e logs de WhatsApp do banco (dados de teste/validação).
 --   2) Remove APENAS as 10 contas de usuário de demonstração criadas
 --      automaticamente pelo sistema (Program.cs -> SeedTestData), incluindo o
---      login "admin" cuja senha "admin123" está documentada/dedutível a
+--      login "admin" cuja senha "<senha-do-ambiente-local>" está documentada/dedutível a
 --      partir do hash público no repositório. Qualquer outro usuário criado
 --      manualmente durante o período de validação NÃO é afetado.
 --   3) NÃO mexe no catálogo de estoque (InventoryItems) nem em
