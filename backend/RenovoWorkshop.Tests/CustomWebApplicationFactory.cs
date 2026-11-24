@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using RenovoWorkshop.Application.Interfaces;
+using RenovoWorkshop.Domain.Entities;
 using RenovoWorkshop.Infrastructure.Persistence;
 
 namespace RenovoWorkshop.Tests;
@@ -62,7 +63,26 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
     {
         using var scope = Services.CreateScope();
         var authService = scope.ServiceProvider.GetRequiredService<IAuthService>();
-        return authService.GenerateJwtToken(userId ?? Guid.NewGuid(), username, role);
+        var id = userId ?? Guid.NewGuid();
+
+        // A API recusa token de usuário que não existe no banco (SessionValidator).
+        var context = scope.ServiceProvider.GetRequiredService<RenovoWorkshopDbContext>();
+        if (context.Users.Find(id) is null)
+        {
+            context.Users.Add(new ApplicationUser
+            {
+                Id = id,
+                UserName = username,
+                Email = $"{id:N}@teste.com",
+                FullName = username,
+                Role = role,
+                IsActive = true,
+                PasswordHash = "hash-de-teste"
+            });
+            context.SaveChanges();
+        }
+
+        return authService.GenerateJwtToken(id, username, role);
     }
 
     public HttpClient CreateAuthorizedClient(string role, Guid? userId = null, string username = "usuario.teste")

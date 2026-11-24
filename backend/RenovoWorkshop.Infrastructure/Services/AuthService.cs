@@ -1,5 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
 using BCrypt.Net;
 using Microsoft.Extensions.Configuration;
@@ -11,6 +12,12 @@ namespace RenovoWorkshop.Infrastructure.Services;
 
 public class AuthService : IAuthService
 {
+    public const string PasswordStampClaim = "pwd_stamp";
+
+    // A sessão é renovada pelo site/app enquanto está em uso (POST /api/auth/refresh),
+    // então este prazo só vence para quem ficou todo esse tempo sem abrir o sistema.
+    private const int DefaultExpirationDays = 7;
+
     private readonly IConfiguration _configuration;
 
     public AuthService(IConfiguration configuration)
@@ -18,7 +25,7 @@ public class AuthService : IAuthService
         _configuration = configuration;
     }
 
-    public string GenerateJwtToken(Guid userId, string username, string role)
+    public string GenerateJwtToken(Guid userId, string username, string role, string? passwordHash = null)
     {
         var jwtKey = _configuration["Jwt:Key"];
         if (string.IsNullOrWhiteSpace(jwtKey))
@@ -26,24 +33,32 @@ public class AuthService : IAuthService
         var key = Encoding.UTF8.GetBytes(jwtKey);
         var tokenHandler = new JwtSecurityTokenHandler();
         var permissions = UserPermissions.ForRole(role);
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.NameIdentifier, userId.ToString()),
+            new(ClaimTypes.Name, username),
+            new(ClaimTypes.Role, role),
+            new("permissions", string.Join(",", permissions))
+        };
+        if (passwordHash is not null)
+            claims.Add(new Claim(PasswordStampClaim, PasswordStamp(passwordHash)));
+
+        var expirationDays = int.TryParse(_configuration["Jwt:ExpirationDays"], out var days) && days > 0 ? days : DefaultExpirationDays;
         var tokenDescriptor = new SecurityTokenDescriptor
         {
-            Subject = new ClaimsIdentity(new[]
-            {
-                new Claim(ClaimTypes.NameIdentifier, userId.ToString()),
-                new Claim(ClaimTypes.Name, username),
-                new Claim(ClaimTypes.Role, role),
-                new Claim("permissions", string.Join(",", permissions))
-            }),
+            Subject = new ClaimsIdentity(claims),
             Issuer = _configuration["Jwt:Issuer"] ?? "RenovoWorkshop.Api",
             Audience = _configuration["Jwt:Audience"] ?? "RenovoWorkshop.Client",
-            Expires = DateTime.UtcNow.AddHours(8),
+            Expires = DateTime.UtcNow.AddDays(expirationDays),
             SigningCredentials = new SigningCredentials(new SymmetricSecurityKey(key), SecurityAlgorithms.HmacSha256Signature)
         };
 
         var token = tokenHandler.CreateToken(tokenDescriptor);
         return tokenHandler.WriteToken(token);
     }
+
+    public string PasswordStamp(string passwordHash) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(passwordHash)))[..16];
 
     public string HashPassword(string password)
     {

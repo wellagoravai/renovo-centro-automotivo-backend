@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Linq.Expressions;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
@@ -95,14 +96,20 @@ public class TowQuotesController : ControllerBase
     {
         var quote = await _context.TowQuotes.Include(q => q.ServiceOrder).FirstOrDefaultAsync(q => q.Id == id);
         if (quote is null) return NotFound();
-        // Aprovado vira OS: a partir daí o que vale é a OS, o orçamento fica congelado.
-        if (quote.Status == TowQuoteStatuses.Aprovado)
-            return Conflict(new { message = "Orçamento já aprovado não pode ser alterado." });
+        // Aprovado já virou OS: só muda quando a alteração vem com os dados da OS. Um
+        // formulário aberto antes da aprovação (outro aparelho) não passa por cima dela.
+        var isApproved = quote.Status == TowQuoteStatuses.Aprovado;
+        if (isApproved && request.OrderSync is null)
+            return Conflict(new { message = "Este orçamento já foi aprovado. Abra-o de novo para alterar." });
 
         var error = Validate(request);
         if (error is not null) return BadRequest(new { message = error });
 
+        var previousTotal = quote.Total;
         Apply(quote, request, DateTime.UtcNow);
+        if (isApproved && quote.ServiceOrder is not null)
+            await SyncOrderAsync(quote, quote.ServiceOrder, request.OrderSync!, previousTotal);
+
         // Editar um orçamento recusado é renegociar: volta a ficar pendente.
         if (quote.Status == TowQuoteStatuses.Recusado)
         {
@@ -214,6 +221,66 @@ public class TowQuotesController : ControllerBase
         await _context.SaveChangesAsync();
         return NoContent();
     }
+
+    // Alteração depois de aprovado: o valor e a rota novos vão para a OS, e o histórico
+    // dela registra quem mudou e de quanto para quanto.
+    private async Task SyncOrderAsync(TowQuote quote, ServiceOrder order, TowQuoteOrderSync sync, decimal previousTotal)
+    {
+        var details = await _context.TowServiceDetails.FirstOrDefaultAsync(t => t.ServiceOrderId == order.Id);
+        if (details is null)
+        {
+            details = new TowServiceDetails { Id = Guid.NewGuid(), ServiceOrderId = order.Id };
+            _context.TowServiceDetails.Add(details);
+        }
+
+        details.FreightTotal = quote.Total;
+        if (sync.Route is not null)
+        {
+            details.PricePerKm = sync.Route.PricePerKm;
+            details.AxleCount = sync.Route.AxleCount;
+            details.DistanceKm = sync.Route.DistanceKm;
+            details.TollsValue = sync.Route.TollsValue;
+        }
+
+        order.Notes = MergeAgreement(order.Notes, sync.AgreementLines);
+
+        var change = previousTotal == quote.Total
+            ? $"mantido em {FormatMoney(quote.Total)}"
+            : $"de {FormatMoney(previousTotal)} para {FormatMoney(quote.Total)}";
+        _context.ServiceOrderHistories.Add(new ServiceOrderHistory
+        {
+            Id = Guid.NewGuid(),
+            ServiceOrderId = order.Id,
+            Status = order.Status,
+            ChangedAt = DateTime.UtcNow,
+            ChangedBy = User.Identity?.Name ?? "Desconhecido",
+            Notes = $"Orçamento {quote.Number} alterado depois de aprovado: valor {change}"
+        });
+    }
+
+    // Troca nas observações da OS só as linhas do acordo; o que a equipe escreveu fica.
+    private static string MergeAgreement(string? notes, List<TowQuoteAgreementLine> agreementLines)
+    {
+        var lines = (notes ?? string.Empty).Replace("\r\n", "\n").Split('\n').ToList();
+        foreach (var line in agreementLines.Where(l => !string.IsNullOrWhiteSpace(l.Label)))
+        {
+            var index = lines.FindIndex(l =>
+                l.StartsWith(line.Label + ":", StringComparison.Ordinal) ||
+                l.StartsWith(line.Label + " (", StringComparison.Ordinal));
+            var text = line.Text?.Trim();
+
+            if (string.IsNullOrEmpty(text))
+            {
+                if (index >= 0) lines.RemoveAt(index);
+            }
+            else if (index >= 0) lines[index] = text;
+            else lines.Add(text);
+        }
+
+        return string.Join("\n", lines).Trim();
+    }
+
+    private static string FormatMoney(decimal value) => "R$ " + value.ToString("N2", CultureInfo.GetCultureInfo("pt-BR"));
 
     private static string? Validate(SaveTowQuoteRequest request)
     {

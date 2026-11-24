@@ -238,7 +238,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 if (!string.IsNullOrEmpty(accessToken) && context.HttpContext.Request.Path.StartsWithSegments("/hubs"))
                     context.Token = accessToken;
                 return Task.CompletedTask;
-            }
+            },
+            OnTokenValidated = SessionValidator.ValidateAsync
         };
     });
 

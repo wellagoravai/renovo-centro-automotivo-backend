@@ -70,19 +70,37 @@ public class AuthController : ControllerBase
             await _context.SaveChangesAsync();
         }
 
-        var token = _authService.GenerateJwtToken(user.Id, user.UserName, user.Role);
-        var permissions = UserPermissions.ForRole(user.Role);
-        return Ok(new { 
-            token, 
-            user = new { 
-                user.Id, 
-                user.UserName, 
-                user.FullName, 
-                user.Role,
-                Permissions = string.Join(",", permissions)
-            } 
-        });
+        return Ok(BuildSession(user));
     }
+
+    // Renova a sessão de quem está com o sistema aberto: o site e o app chamam de tempos
+    // em tempos para o token não vencer no meio do preenchimento de uma OS ou orçamento.
+    [Authorize]
+    [HttpPost("refresh")]
+    public async Task<IActionResult> Refresh()
+    {
+        if (!Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var userId))
+            return Unauthorized(new { message = "Usuário não autenticado." });
+
+        var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId && u.IsActive);
+        if (user is null)
+            return Unauthorized(new { message = "Usuário não encontrado ou desativado." });
+
+        return Ok(BuildSession(user));
+    }
+
+    private object BuildSession(ApplicationUser user) => new
+    {
+        token = _authService.GenerateJwtToken(user.Id, user.UserName, user.Role, user.PasswordHash),
+        user = new
+        {
+            user.Id,
+            user.UserName,
+            user.FullName,
+            user.Role,
+            Permissions = string.Join(",", UserPermissions.ForRole(user.Role))
+        }
+    };
 
     // Criação de usuários é uma operação administrativa: exige token válido e a
     // policy CanManageUsers, assim como RenovoWorkshop.Api.Controllers.UsersController.Create.

@@ -38,6 +38,35 @@ public class SaveTowQuoteRequest
     public decimal? TotalKm { get; set; }
     public decimal Total { get; set; }
     public string FormData { get; set; } = "{}";
+
+    // Obrigatório para alterar um orçamento já aprovado: leva a alteração para a OS
+    // aberta a partir dele. Ignorado enquanto o orçamento não foi aprovado.
+    public TowQuoteOrderSync? OrderSync { get; set; }
+}
+
+public class TowQuoteOrderSync
+{
+    // Linhas do acordo gravadas nas observações da OS ao aprovar ("Rota: ...").
+    public List<TowQuoteAgreementLine> AgreementLines { get; set; } = new();
+
+    // Ausente na locação de empilhadeira, que não tem rota.
+    public TowQuoteRoute? Route { get; set; }
+}
+
+public class TowQuoteAgreementLine
+{
+    // Começo fixo da linha, usado para achar a versão antiga dela nas observações.
+    public string Label { get; set; } = string.Empty;
+    // Linha completa; nulo quando ela deixou de existir no orçamento.
+    public string? Text { get; set; }
+}
+
+public class TowQuoteRoute
+{
+    public decimal? PricePerKm { get; set; }
+    public int? AxleCount { get; set; }
+    public double? DistanceKm { get; set; }
+    public decimal? TollsValue { get; set; }
 }
 
 public class ApproveTowQuoteRequest

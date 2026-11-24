@@ -167,6 +167,61 @@ public class TowQuotesTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"/api/tow-quotes/{created.Id}")).StatusCode);
     }
 
+    // Depois de aprovado o valor ainda pode mudar: a alteração vai junto para a OS.
+    [Fact]
+    public async Task EditingApprovedQuote_WithOrderSync_UpdatesQuoteAndOrder()
+    {
+        var client = _factory.CreateAuthorizedClient(UserRoles.Administrator, username: "quem.editou");
+        var created = await CreateAsync(client, Body());
+        var orderId = await SeedTowOrderAsync();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<RenovoWorkshopDbContext>();
+            (await context.ServiceOrders.FindAsync(orderId))!.Notes =
+                $"Orçamento {created.Number} aprovado: R$ 530,00 (saída R$ 180,00)\nRota: A → B\nSolicitante: Ana\nAnotado pela equipe";
+            context.TowServiceDetails.Add(new TowServiceDetails { Id = Guid.NewGuid(), ServiceOrderId = orderId, FreightTotal = 530m, TowUnit = "Guincho 01" });
+            await context.SaveChangesAsync();
+        }
+        await client.PostAsJsonAsync($"/api/tow-quotes/{created.Id}/approve", new { serviceOrderId = orderId });
+
+        var update = await client.PutAsJsonAsync($"/api/tow-quotes/{created.Id}", new
+        {
+            customerName = "Cliente Orçamento",
+            totalKm = 150m,
+            total = 600m,
+            formData = "{\"notes\":\"novo valor\"}",
+            orderSync = new
+            {
+                agreementLines = new object[]
+                {
+                    new { label = $"Orçamento {created.Number} aprovado", text = $"Orçamento {created.Number} aprovado: R$ 600,00" },
+                    new { label = "Rota", text = "Rota: A → C" },
+                    new { label = "Solicitante", text = (string?)null },
+                    new { label = "Pagamento", text = "Pagamento: PIX" },
+                },
+                route = new { pricePerKm = 4m, axleCount = 3, distanceKm = 150.0, tollsValue = 20m },
+            },
+        });
+
+        Assert.Equal(HttpStatusCode.OK, update.StatusCode);
+        var updated = (await update.Content.ReadFromJsonAsync<QuoteResponse>())!;
+        Assert.Equal(TowQuoteStatuses.Aprovado, updated.Status);
+        Assert.Equal(600m, updated.Total);
+        Assert.Equal(orderId, updated.ServiceOrderId);
+
+        using var check = _factory.Services.CreateScope();
+        var db = check.ServiceProvider.GetRequiredService<RenovoWorkshopDbContext>();
+        var details = db.TowServiceDetails.Single(t => t.ServiceOrderId == orderId);
+        Assert.Equal(600m, details.FreightTotal);
+        Assert.Equal(150.0, details.DistanceKm);
+        Assert.Equal("Guincho 01", details.TowUnit);
+        Assert.Equal($"Orçamento {created.Number} aprovado: R$ 600,00\nRota: A → C\nAnotado pela equipe\nPagamento: PIX",
+            (await db.ServiceOrders.FindAsync(orderId))!.Notes);
+        var history = db.ServiceOrderHistories.Single(h => h.ServiceOrderId == orderId);
+        Assert.Equal("quem.editou", history.ChangedBy);
+        Assert.Contains("de R$ 530,00 para R$ 600,00", history.Notes);
+    }
+
     [Fact]
     public async Task EditingRejectedQuote_ReturnsItToPending()
     {
