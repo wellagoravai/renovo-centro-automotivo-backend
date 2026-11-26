@@ -14,7 +14,12 @@ public class AutoMapperProfile : Profile
             .ForMember(dest => dest.ServiceOrderCount, opt => opt.MapFrom(src => src.ServiceOrders.Count));
 
         CreateMap<CreateCustomerDto, Customer>();
-        CreateMap<UpdateCustomerDto, Customer>();
+        CreateMap<UpdateCustomerDto, Customer>()
+            .ForMember(dest => dest.City, opt => opt.Condition(src => src.City != null))
+            .ForMember(dest => dest.State, opt => opt.Condition(src => src.State != null))
+            .ForMember(dest => dest.ZipCode, opt => opt.Condition(src => src.ZipCode != null))
+            .ForMember(dest => dest.StateRegistration, opt => opt.Condition(src => src.StateRegistration != null))
+            .ForMember(dest => dest.CityRegistration, opt => opt.Condition(src => src.CityRegistration != null));
 
         // Vehicle mappings
         CreateMap<Vehicle, VehicleDto>()

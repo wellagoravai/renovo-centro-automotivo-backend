@@ -38,7 +38,7 @@ public class CustomersController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAll([FromQuery] string? search = null)
+    public async Task<IActionResult> GetAll([FromQuery] string? search = null, [FromQuery] int? limit = null)
     {
         var query = _context.Customers
             .Include(c => c.Vehicles)
@@ -50,14 +50,75 @@ public class CustomersController : ControllerBase
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim();
+            // CPF/CNPJ é gravado sem pontuação: "12.345.678/0001" também precisa achar.
+            var documentTerm = DocumentValidator.Normalize(term);
             customers = customers.Where(c =>
                 SearchNormalizer.Contains(c.Name, term) ||
                 SearchNormalizer.Contains(c.Document, term) ||
+                (documentTerm.Length >= 3 && c.Document.Contains(documentTerm, StringComparison.Ordinal)) ||
                 SearchNormalizer.Contains(c.Phone, term)).ToList();
         }
 
+        if (limit is > 0) customers = customers.Take(limit.Value).ToList();
+
         var customerDtos = _mapper.Map<List<CustomerDto>>(customers);
         return Ok(customerDtos);
+    }
+
+    // Guarda o cliente/tomador digitado num orçamento para ser achado no próximo (seguradoras
+    // e empresas que contratam sempre). Acha pelo CPF/CNPJ ou, sem ele, pelo nome; campos
+    // vazios não apagam o que já está gravado. Mesma permissão de quem faz orçamento e abre OS.
+    [HttpPost("remember")]
+    [Authorize(Policy = "CanManageOrders")]
+    public async Task<IActionResult> Remember([FromBody] RememberCustomerDto request)
+    {
+        var name = request.Name.Trim();
+        if (name.Length == 0)
+            return BadRequest(new { message = "O nome do cliente é obrigatório." });
+        if (name.Length > 200)
+            return BadRequest(new { message = "Nome do cliente muito longo." });
+
+        var document = DocumentValidator.Normalize(request.Document);
+        if (document.Length > 0 && !DocumentValidator.IsValidCpfOrCnpj(document))
+            return BadRequest(new { message = "Informe um CPF ou CNPJ válido." });
+
+        Customer? customer;
+        if (document.Length > 0)
+        {
+            customer = await _context.Customers.FirstOrDefaultAsync(c => c.Document == document);
+        }
+        else
+        {
+            // Sem documento só reaproveita um cadastro também sem documento e com o mesmo nome.
+            var normalizedName = SearchNormalizer.Normalize(name);
+            customer = (await _context.Customers.Where(c => c.Document == string.Empty).ToListAsync())
+                .FirstOrDefault(c => c.Name != AnonymizedName && SearchNormalizer.Normalize(c.Name.Trim()) == normalizedName);
+        }
+
+        if (customer is null)
+        {
+            customer = new Customer { Id = Guid.NewGuid(), Name = name, Document = document, CreatedAt = DateTime.UtcNow };
+            _context.Customers.Add(customer);
+        }
+        else
+        {
+            customer.Name = name;
+        }
+
+        static string Keep(string current, string incoming) =>
+            string.IsNullOrWhiteSpace(incoming) ? current : incoming.Trim();
+
+        customer.Phone = Keep(customer.Phone, request.Phone);
+        customer.Email = Keep(customer.Email, request.Email);
+        customer.Address = Keep(customer.Address, request.Address);
+        customer.City = Keep(customer.City, request.City);
+        customer.State = Keep(customer.State, request.State).ToUpperInvariant();
+        customer.ZipCode = Keep(customer.ZipCode, request.ZipCode);
+        customer.StateRegistration = Keep(customer.StateRegistration, request.StateRegistration);
+        customer.CityRegistration = Keep(customer.CityRegistration, request.CityRegistration);
+
+        await _context.SaveChangesAsync();
+        return Ok(_mapper.Map<CustomerDto>(customer));
     }
 
     [HttpGet("{id:guid}")]
@@ -310,6 +371,11 @@ public class CustomersController : ControllerBase
         customer.WhatsApp = string.Empty;
         customer.Email = string.Empty;
         customer.Address = string.Empty;
+        customer.City = string.Empty;
+        customer.State = string.Empty;
+        customer.ZipCode = string.Empty;
+        customer.StateRegistration = string.Empty;
+        customer.CityRegistration = string.Empty;
         customer.Notes = $"Dados anonimizados em {DateTime.UtcNow:dd/MM/yyyy} (LGPD).";
 
         await _context.SaveChangesAsync();

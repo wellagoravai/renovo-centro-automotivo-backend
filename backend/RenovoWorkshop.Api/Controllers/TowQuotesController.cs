@@ -31,10 +31,12 @@ public class TowQuotesController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAll([FromQuery] string? status, [FromQuery] string? search)
+    public async Task<IActionResult> GetAll([FromQuery] string? status, [FromQuery] string? search, [FromQuery] Guid? serviceOrderId)
     {
         var query = _context.TowQuotes.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(status)) query = query.Where(q => q.Status == status);
+        // Tela da OS: acha o orçamento que a originou, para alterar valor/KM depois de aprovado.
+        if (serviceOrderId is not null) query = query.Where(q => q.ServiceOrderId == serviceOrderId);
 
         // Projeção direta: a listagem nunca carrega o PDF nem o formulário completo.
         var quotes = await query
