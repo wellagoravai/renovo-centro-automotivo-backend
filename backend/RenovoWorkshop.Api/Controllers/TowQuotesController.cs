@@ -282,7 +282,10 @@ public class TowQuotesController : ControllerBase
         return string.Join("\n", lines).Trim();
     }
 
-    private static string FormatMoney(decimal value) => "R$ " + value.ToString("N2", CultureInfo.GetCultureInfo("pt-BR"));
+    // Sem GetCultureInfo("pt-BR"): com InvariantGlobalization=true ele lança exceção
+    // em produção. Formata em invariante e troca os separadores (1,234.56 → 1.234,56).
+    private static string FormatMoney(decimal value) => "R$ " + value.ToString("N2", CultureInfo.InvariantCulture)
+        .Replace(',', '\u0001').Replace('.', ',').Replace('\u0001', '.');
 
     private static string? Validate(SaveTowQuoteRequest request)
     {

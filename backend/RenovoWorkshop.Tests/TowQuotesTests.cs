@@ -220,6 +220,20 @@ public class TowQuotesTests : IClassFixture<CustomWebApplicationFactory>
         var history = db.ServiceOrderHistories.Single(h => h.ServiceOrderId == orderId);
         Assert.Equal("quem.editou", history.ChangedBy);
         Assert.Contains("de R$ 530,00 para R$ 600,00", history.Notes);
+
+        // Valor com milhar: separadores no padrão brasileiro.
+        var second = await client.PutAsJsonAsync($"/api/tow-quotes/{created.Id}", new
+        {
+            customerName = "Cliente Orçamento",
+            total = 1234.5m,
+            formData = "{\"notes\":\"milhar\"}",
+            orderSync = new { agreementLines = Array.Empty<object>() },
+        });
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        using var check2 = _factory.Services.CreateScope();
+        var db2 = check2.ServiceProvider.GetRequiredService<RenovoWorkshopDbContext>();
+        Assert.Contains(db2.ServiceOrderHistories.Where(h => h.ServiceOrderId == orderId).Select(h => h.Notes).ToList(),
+            n => n!.Contains("de R$ 600,00 para R$ 1.234,50"));
     }
 
     [Fact]

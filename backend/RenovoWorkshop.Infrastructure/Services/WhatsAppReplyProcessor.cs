@@ -153,12 +153,25 @@ public class WhatsAppReplyProcessor : IWhatsAppReplyProcessor
         };
     }
 
+    // Com InvariantGlobalization=true (produção) o Normalize(FormD) não separa o
+    // acento da letra, e "não" deixava de ser entendido. Por isso o mapa feito na mão.
+    private static readonly Dictionary<char, char> AccentMap = new()
+    {
+        ['á'] = 'a', ['à'] = 'a', ['ã'] = 'a', ['â'] = 'a', ['ä'] = 'a',
+        ['é'] = 'e', ['è'] = 'e', ['ê'] = 'e', ['ë'] = 'e',
+        ['í'] = 'i', ['ì'] = 'i', ['î'] = 'i', ['ï'] = 'i',
+        ['ó'] = 'o', ['ò'] = 'o', ['õ'] = 'o', ['ô'] = 'o', ['ö'] = 'o',
+        ['ú'] = 'u', ['ù'] = 'u', ['û'] = 'u', ['ü'] = 'u',
+        ['ç'] = 'c', ['ñ'] = 'n', ['ý'] = 'y',
+    };
+
     public static string NormalizeForMatch(string text)
     {
-        var normalized = text.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD);
         var builder = new StringBuilder();
-        foreach (var ch in normalized)
+        foreach (var raw in text.Trim())
         {
+            var lower = char.ToLowerInvariant(raw);
+            var ch = AccentMap.TryGetValue(lower, out var baseChar) ? baseChar : lower;
             if (CharUnicodeInfo.GetUnicodeCategory(ch) == UnicodeCategory.NonSpacingMark) continue;
             if (char.IsLetterOrDigit(ch) || char.IsWhiteSpace(ch)) builder.Append(ch);
         }
