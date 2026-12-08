@@ -242,6 +242,16 @@ public class TowQuotesController : ControllerBase
             details.AxleCount = sync.Route.AxleCount;
             details.DistanceKm = sync.Route.DistanceKm;
             details.TollsValue = sync.Route.TollsValue;
+            if (sync.Route.OriginCity is not null)
+            {
+                details.OriginCity = Clip(sync.Route.OriginCity, 300);
+                details.OriginState = Clip(sync.Route.OriginState, 2);
+            }
+            if (sync.Route.DestinationCity is not null)
+            {
+                details.DestinationCity = Clip(sync.Route.DestinationCity, 300);
+                details.DestinationState = Clip(sync.Route.DestinationState, 2);
+            }
         }
 
         order.Notes = MergeAgreement(order.Notes, sync.AgreementLines);

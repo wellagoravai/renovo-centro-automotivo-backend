@@ -199,7 +199,7 @@ public class TowQuotesTests : IClassFixture<CustomWebApplicationFactory>
                     new { label = "Solicitante", text = (string?)null },
                     new { label = "Pagamento", text = "Pagamento: PIX" },
                 },
-                route = new { pricePerKm = 4m, axleCount = 3, distanceKm = 150.0, tollsValue = 20m },
+                route = new { pricePerKm = 4m, axleCount = 3, distanceKm = 150.0, tollsValue = 20m, originCity = "Andradina", originState = "SP", destinationCity = "Araçatuba", destinationState = "SP" },
             },
         });
 
@@ -215,6 +215,9 @@ public class TowQuotesTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Equal(600m, details.FreightTotal);
         Assert.Equal(150.0, details.DistanceKm);
         Assert.Equal("Guincho 01", details.TowUnit);
+        Assert.Equal("Andradina", details.OriginCity);
+        Assert.Equal("Araçatuba", details.DestinationCity);
+        Assert.Equal("SP", details.DestinationState);
         Assert.Equal($"Orçamento {created.Number} aprovado: R$ 600,00\nRota: A → C\nAnotado pela equipe\nPagamento: PIX",
             (await db.ServiceOrders.FindAsync(orderId))!.Notes);
         var history = db.ServiceOrderHistories.Single(h => h.ServiceOrderId == orderId);

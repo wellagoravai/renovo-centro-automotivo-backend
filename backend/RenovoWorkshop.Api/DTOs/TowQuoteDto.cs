@@ -67,6 +67,11 @@ public class TowQuoteRoute
     public int? AxleCount { get; set; }
     public double? DistanceKm { get; set; }
     public decimal? TollsValue { get; set; }
+    // Coleta e entrega da rota ("Rota e frete" da OS). Ausentes (app antigo): mantém o que está na OS.
+    public string? OriginCity { get; set; }
+    public string? OriginState { get; set; }
+    public string? DestinationCity { get; set; }
+    public string? DestinationState { get; set; }
 }
 
 public class ApproveTowQuoteRequest
